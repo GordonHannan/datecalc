@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Date Calculator</title>
+<meta name="description" content="Offline date calculator: duration between dates, add or subtract time, business days, weekday lookup.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#f7f7f4; --ink:#17181c; --muted:#6e7076; --rule:#d9dad6; --field:#ffffff;
+    --red:#c8102e; --red-ink:#ffffff; --faint:#ecece8;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{ --paper:#141518; --ink:#e9e9e5; --muted:#8e9096; --rule:#2b2d33; --field:#1c1d22; --red:#ff4d5e; --red-ink:#17181c; --faint:#1c1d22; }
+  }
+  *{box-sizing:border-box}
+  html{background:var(--paper)}
+  body{
+    margin:0; color:var(--ink); background:var(--paper);
+    font:15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-feature-settings:"tnum" 1, "cv11" 1;
+    padding:clamp(20px,5vw,56px) 16px 48px;
+  }
+  main{max-width:720px;margin:0 auto}
+
+  header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:28px}
+  header h1{font:500 18px/1 Fraunces, Georgia, serif;margin:0;letter-spacing:-.01em}
+  header .today{color:var(--muted);font-size:13px}
+  header .today b{color:var(--ink);font-weight:500}
+
+  nav{display:flex;gap:22px;border-bottom:1px solid var(--rule);margin-bottom:28px;overflow-x:auto}
+  nav button{
+    appearance:none;border:0;background:none;color:var(--muted);padding:10px 0 12px;margin-bottom:-1px;
+    font:inherit;font-weight:500;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;
+  }
+  nav button:hover{color:var(--ink)}
+  nav button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--red)}
+  nav button:focus-visible{outline:2px solid var(--red);outline-offset:4px;border-radius:2px}
+
+  section{display:none}
+  section.active{display:block}
+
+  /* Answer */
+  .answer{min-height:112px;margin-bottom:28px}
+  .answer .lede{color:var(--muted);font-size:13px;margin:0 0 6px}
+  .answer .big{
+    font:300 clamp(34px,7vw,56px)/1.05 Fraunces, Georgia, serif;
+    font-variation-settings:"opsz" 144; letter-spacing:-.02em; margin:0;
+  }
+  .answer .big em{font-style:normal;color:var(--red)}
+  .answer .big small{font-size:.5em;color:var(--muted);font-weight:300;margin-left:.15em}
+  .answer .note{color:var(--muted);font-size:13px;margin-top:8px}
+  .answer .empty{color:var(--muted);font:300 clamp(24px,5vw,34px)/1.2 Fraunces, Georgia, serif}
+
+  /* Inputs */
+  .strip{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:18px 0}
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 20px;align-items:end}
+  .row + .row{margin-top:14px}
+  .field label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  input[type=date],input[type=number],select,textarea{
+    font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--rule);border-radius:6px;
+    padding:9px 10px;width:100%;
+  }
+  input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--red);outline-offset:1px;border-color:transparent}
+  textarea{min-height:76px;font:13px/1.5 ui-monospace, Menlo, monospace;resize:vertical}
+  .check{display:flex;align-items:center;gap:8px;font-size:14px;padding-bottom:9px;cursor:pointer}
+  .check input{accent-color:var(--red);width:16px;height:16px;margin:0}
+  .span{grid-column:1 / -1}
+
+  .quick{display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:14px}
+  .quick button{appearance:none;border:0;background:none;padding:0;font:inherit;font-size:13px;color:var(--red);cursor:pointer;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px}
+  .quick button:hover,.quick button:focus-visible{text-decoration-color:currentColor;outline:0}
+
+  /* Facts */
+  dl{margin:24px 0 0;display:grid;grid-template-columns:1fr auto;gap:0 24px}
+  dl div{display:contents}
+  dt,dd{padding:9px 0;border-bottom:1px solid var(--faint);margin:0}
+  dt{color:var(--muted)}
+  dd{text-align:right;font-weight:500}
+  .hint{font-size:13px;color:var(--muted);margin-top:14px}
+
+  footer{color:var(--muted);font-size:12px;margin-top:40px;display:flex;gap:16px;flex-wrap:wrap}
+  footer a{color:inherit}
+  @media (prefers-reduced-motion:no-preference){ .answer .big{transition:opacity .15s} }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Date Calculator</h1>
+    <div class="today">Today is <b id="today"></b></div>
+  </header>
+
+  <nav role="tablist" aria-label="Calculators">
+    <button role="tab" data-tab="duration" aria-selected="true">Between two dates</button>
+    <button role="tab" data-tab="addsub">Add or subtract</button>
+    <button role="tab" data-tab="business">Business days</button>
+    <button role="tab" data-tab="weekday">About a date</button>
+  </nav>
+
+  <!-- DURATION -->
+  <section id="duration" class="active">
+    <div class="answer" id="d-out"></div>
+    <div class="strip">
+      <div class="row">
+        <div class="field"><label for="d-start">From</label><input type="date" id="d-start"></div>
+        <div class="field"><label for="d-end">To</label><input type="date" id="d-end"></div>
+        <label class="check"><input type="checkbox" id="d-incl">Count the end day</label>
+      </div>
+      <div class="quick">
+        <button data-set="d-start">From = today</button>
+        <button data-set="d-end">To = today</button>
+        <button id="d-swap">Swap dates</button>
+      </div>
+    </div>
+    <dl id="d-facts"></dl>
+  </section>
+
+  <!-- ADD / SUBTRACT -->
+  <section id="addsub">
+    <div class="answer" id="a-out"></div>
+    <div class="strip">
+      <div class="row">
+        <div class="field"><label for="a-start">Start</label><input type="date" id="a-start"></div>
+        <div class="field"><label for="a-op">Direction</label>
+          <select id="a-op"><option value="1">Add</option><option value="-1">Subtract</option></select></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="a-y">Years</label><input type="number" id="a-y" value="0" min="0"></div>
+        <div class="field"><label for="a-m">Months</label><input type="number" id="a-m" value="0" min="0"></div>
+        <div class="field"><label for="a-w">Weeks</label><input type="number" id="a-w" value="0" min="0"></div>
+        <div class="field"><label for="a-d">Days</label><input type="number" id="a-d" value="0" min="0"></div>
+      </div>
+      <div class="row">
+        <label class="check span"><input type="checkbox" id="a-biz">Skip weekends when counting days</label>
+      </div>
+      <div class="quick"><button data-set="a-start">Start = today</button></div>
+    </div>
+    <dl id="a-facts"></dl>
+    <p class="hint">Months and years land on the same day of the month, or the last day if that month is shorter. Jan 31 plus one month is Feb 28.</p>
+  </section>
+
+  <!-- BUSINESS DAYS -->
+  <section id="business">
+    <div class="answer" id="b-out"></div>
+    <div class="strip">
+      <div class="row">
+        <div class="field"><label for="b-start">From</label><input type="date" id="b-start"></div>
+        <div class="field"><label for="b-end">To</label><input type="date" id="b-end"></div>
+        <label class="check"><input type="checkbox" id="b-incl" checked>Count the end day</label>
+      </div>
+      <div class="row">
+        <div class="field span"><label for="b-hol">Holidays to skip, one date per line</label><textarea id="b-hol" placeholder="2026-12-25
+2027-01-01"></textarea></div>
+      </div>
+      <div class="quick"><button data-set="b-start">From = today</button><button data-set="b-end">To = today</button></div>
+    </div>
+    <dl id="b-facts"></dl>
+  </section>
+
+  <!-- ABOUT A DATE -->
+  <section id="weekday">
+    <div class="answer" id="w-out"></div>
+    <div class="strip">
+      <div class="row">
+        <div class="field"><label for="w-date">Date</label><input type="date" id="w-date"></div>
+      </div>
+      <div class="quick"><button data-set="w-date">Today</button></div>
+    </div>
+    <dl id="w-facts"></dl>
+  </section>
+
+  <footer>
+    <span>Whole calendar days, your local time zone. Nothing leaves this page.</span>
+    <a href="https://github.com/GordonHannan/datecalc">Source</a>
+  </footer>
+</main>
+
+<script>
+(() => {
+  const pad = n => String(n).padStart(2,'0');
+  const parse = s => { if(!s) return null; const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); };
+  const iso = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const todayISO = () => iso(new Date());
+  const addDays = (d,n) => new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+  const daysInMonth = (y,m) => new Date(y,m+1,0).getDate();
+  const addMonths = (d,n) => {
+    const y = d.getFullYear(), m = d.getMonth()+n;
+    const ny = y + Math.floor(m/12), nm = ((m%12)+12)%12;
+    return new Date(ny,nm,Math.min(d.getDate(),daysInMonth(ny,nm)));
+  };
+  const dayDiff = (a,b) => Math.round((Date.UTC(b.getFullYear(),b.getMonth(),b.getDate()) - Date.UTC(a.getFullYear(),a.getMonth(),a.getDate()))/86400000);
+  const fmt = n => n.toLocaleString();
+  const long = d => d.toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  const short = d => d.toLocaleDateString(undefined,{weekday:'short',year:'numeric',month:'short',day:'numeric'});
+  const isWeekend = d => d.getDay()===0||d.getDay()===6;
+  const plural = (n,w) => `${fmt(n)} ${w}${n===1?'':'s'}`;
+  const $ = id => document.getElementById(id);
+
+  function ymd(a,b){
+    let y=b.getFullYear()-a.getFullYear(), m=b.getMonth()-a.getMonth(), d=b.getDate()-a.getDate();
+    if(d<0){ m--; d += new Date(b.getFullYear(),b.getMonth(),0).getDate(); }
+    if(m<0){ y--; m+=12; }
+    return {y,m,d};
+  }
+  function isoWeek(d){
+    const t = new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));
+    const day = t.getUTCDay()||7; t.setUTCDate(t.getUTCDate()+4-day);
+    const ys = new Date(Date.UTC(t.getUTCFullYear(),0,1));
+    return {week: Math.ceil(((t-ys)/86400000+1)/7), year: t.getUTCFullYear()};
+  }
+  const facts = (el,pairs) => el.innerHTML = pairs.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  const answer = (el,lede,big,note='') => el.innerHTML = `<p class="lede">${lede}</p><p class="big">${big}</p>${note?`<p class="note">${note}</p>`:''}`;
+  const empty = (el,msg) => el.innerHTML = `<p class="empty">${msg}</p>`;
+
+  function countBiz(a,b,incl,hol){
+    let n=0; const end = incl? b : addDays(b,-1);
+    for(let d=new Date(a); d<=end; d=addDays(d,1)) if(!isWeekend(d) && !hol.has(iso(d))) n++;
+    return n;
+  }
+
+  // Between two dates
+  function calcDuration(){
+    let a=parse($('d-start').value), b=parse($('d-end').value);
+    if(!a||!b){ empty($('d-out'),'Pick two dates.'); $('d-facts').innerHTML=''; return; }
+    let reversed=false; if(b<a){ [a,b]=[b,a]; reversed=true; }
+    const incl=$('d-incl').checked;
+    const days=dayDiff(a,b)+(incl?1:0);
+    const {y,m,d}=ymd(a, incl?addDays(b,1):b);
+    const parts=[]; if(y) parts.push(`<em>${fmt(y)}</em> ${y===1?'year':'years'}`); if(m) parts.push(`<em>${fmt(m)}</em> ${m===1?'month':'months'}`); if(d||!parts.length) parts.push(`<em>${fmt(d)}</em> ${d===1?'day':'days'}`);
+    const wk=Math.floor(days/7), wd=days%7;
+    answer($('d-out'), `${short(a)} to ${short(b)}${reversed?' (dates swapped)':''}`, parts.join(', '), `${plural(days,'day')} in total`);
+    facts($('d-facts'),[
+      ['Weeks', wd? `${fmt(wk)} weeks, ${wd} days` : plural(wk,'week')],
+      ['Weekdays', fmt(countBiz(a,b,incl,new Set()))],
+      ['Weekend days', fmt(days-countBiz(a,b,incl,new Set()))],
+      ['Hours', fmt(days*24)], ['Minutes', fmt(days*1440)], ['Seconds', fmt(days*86400)],
+      ['Share of a year', (days/365.25*100).toFixed(1)+'%'],
+    ]);
+  }
+  $('d-swap').onclick=()=>{ const s=$('d-start').value; $('d-start').value=$('d-end').value; $('d-end').value=s; save(); calcDuration(); };
+
+  // Add or subtract
+  function calcAdd(){
+    const a=parse($('a-start').value);
+    if(!a){ empty($('a-out'),'Pick a start date.'); $('a-facts').innerHTML=''; return; }
+    const s=Number($('a-op').value);
+    const y=(+$('a-y').value||0)*s, m=(+$('a-m').value||0)*s, w=(+$('a-w').value||0)*s, d=(+$('a-d').value||0)*s;
+    let r=addMonths(a, y*12+m); r=addDays(r, w*7);
+    if($('a-biz').checked && d){ let left=Math.abs(d), step=Math.sign(d); while(left>0){ r=addDays(r,step); if(!isWeekend(r)) left--; } }
+    else r=addDays(r,d);
+    const dd=dayDiff(a,r), wkn=isoWeek(r);
+    const what=[]; if(y) what.push(plural(Math.abs(y),'year')); if(m) what.push(plural(Math.abs(m),'month')); if(w) what.push(plural(Math.abs(w),'week')); if(d) what.push(plural(Math.abs(d),$('a-biz').checked?'business day':'day'));
+    answer($('a-out'), `${short(a)} ${s>0?'plus':'minus'} ${what.length?what.join(', '):'nothing'}`, `${r.toLocaleDateString(undefined,{weekday:'long'})}, <em>${r.toLocaleDateString(undefined,{month:'long',day:'numeric'})}</em> ${r.getFullYear()}`);
+    facts($('a-facts'),[
+      ['ISO date', iso(r)],
+      ['Net calendar days', (dd>0?'+':'')+fmt(dd)],
+      ['Day of year', fmt(dayDiff(new Date(r.getFullYear(),0,1),r)+1)],
+      ['ISO week', `Week ${wkn.week}, ${wkn.year}`],
+      ['Falls on a weekend', isWeekend(r)?'Yes':'No'],
+    ]);
+  }
+
+  // Business days
+  function parseHol(){ return new Set($('b-hol').value.split(/\s+/).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x))); }
+  function calcBiz(){
+    let a=parse($('b-start').value), b=parse($('b-end').value);
+    if(!a||!b){ empty($('b-out'),'Pick two dates.'); $('b-facts').innerHTML=''; return; }
+    if(b<a) [a,b]=[b,a];
+    const incl=$('b-incl').checked, hol=parseHol();
+    const total=dayDiff(a,b)+(incl?1:0), biz=countBiz(a,b,incl,hol);
+    let wknd=0, holHit=0; const end=incl?b:addDays(b,-1);
+    for(let d=new Date(a); d<=end; d=addDays(d,1)){ if(isWeekend(d)) wknd++; else if(hol.has(iso(d))) holHit++; }
+    answer($('b-out'), `${short(a)} to ${short(b)}`, `<em>${fmt(biz)}</em> ${biz===1?'business day':'business days'}`, `${plural(total,'calendar day')}`);
+    facts($('b-facts'),[
+      ['Weekend days', fmt(wknd)],
+      ['Holidays skipped', fmt(holHit)],
+      ['Working hours at 8 per day', fmt(biz*8)],
+      ['Working weeks', (biz/5).toFixed(1)],
+    ]);
+  }
+
+  // About a date
+  function calcWeekday(){
+    const d=parse($('w-date').value);
+    if(!d){ empty($('w-out'),'Pick a date.'); $('w-facts').innerHTML=''; return; }
+    const doy=dayDiff(new Date(d.getFullYear(),0,1),d)+1, leap=daysInMonth(d.getFullYear(),1)===29, yl=leap?366:365;
+    const w=isoWeek(d), rel=dayDiff(parse(todayISO()),d), q=Math.floor(d.getMonth()/3)+1;
+    const relText = rel===0?'That is today.':rel>0?`That is in ${plural(rel,'day')}.`:`That was ${plural(-rel,'day')} ago.`;
+    answer($('w-out'), d.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}), `A <em>${d.toLocaleDateString(undefined,{weekday:'long'})}</em>`, relText);
+    facts($('w-facts'),[
+      ['Day of the year', `${doy} of ${yl}`],
+      ['Days left in the year', fmt(yl-doy)],
+      ['ISO week', `Week ${w.week}, ${w.year}`],
+      ['Quarter', `Q${q}`],
+      ['Leap year', leap?'Yes':'No'],
+      ['Days in this month', daysInMonth(d.getFullYear(),d.getMonth())],
+      ['Unix time at local midnight', fmt(Math.floor(d.getTime()/1000))],
+    ]);
+  }
+
+  // Wiring
+  const calcs={duration:calcDuration,addsub:calcAdd,business:calcBiz,weekday:calcWeekday};
+  const KEY='datecalc.v2';
+  function save(){
+    const o={}; document.querySelectorAll('input,select,textarea').forEach(el=>{o[el.id]=el.type==='checkbox'?el.checked:el.value});
+    o._tab=document.querySelector('section.active').id;
+    try{localStorage.setItem(KEY,JSON.stringify(o))}catch{}
+  }
+  function load(){
+    let o={}; try{o=JSON.parse(localStorage.getItem(KEY)||'{}')}catch{}
+    document.querySelectorAll('input,select,textarea').forEach(el=>{ if(el.id in o){ if(el.type==='checkbox') el.checked=o[el.id]; else el.value=o[el.id]; } });
+    ['d-start','d-end','a-start','b-start','b-end','w-date'].forEach(id=>{ if(!$(id).value) $(id).value=todayISO(); });
+    showTab(o._tab in calcs ? o._tab : 'duration');
+  }
+  function showTab(id){
+    document.querySelectorAll('section').forEach(s=>s.classList.toggle('active',s.id===id));
+    document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===id));
+    calcs[id]();
+  }
+  const recalc=()=>calcs[document.querySelector('section.active').id]();
+  document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{showTab(b.dataset.tab);save();});
+  document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{ $(b.dataset.set).value=todayISO(); save(); recalc(); });
+  document.querySelectorAll('input,select,textarea').forEach(el=>el.addEventListener('input',()=>{save();recalc();}));
+  $('today').textContent=long(new Date());
+  load();
+})();
+</script>
+</body>
+</html>
