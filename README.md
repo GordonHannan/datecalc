@@ -2,7 +2,7 @@
 
 A single-file, offline date calculator. No build step, no dependencies, nothing sent anywhere.
 
-Live: https://gordonhannan.github.io/datecalc/
+Live: https://dates.hannan.ws (GitHub Pages, custom domain via Cloudflare DNS)
 
 ## What it does
 

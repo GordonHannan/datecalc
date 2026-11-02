@@ -1,0 +1,1 @@
+{"schema_version":"guardrail-fire.v1","ts":"2026-09-15T18:44:47Z","host":"claude","tool":"Bash","rule_id":"RUNTIME_FLOOR:egress","category":"egress","decision":"deny","command_sha256":"792878c78a00116d5f5faf58a91b1d3bf1bcb520c03d77a5d03f52730a5d1124","command_len":225}
